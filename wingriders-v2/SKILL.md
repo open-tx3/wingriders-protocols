@@ -49,7 +49,8 @@ signed or submitted, and the swap itself happens later, if at all.
    - receive an exact amount of the token for a variable amount of ADA;
    - add or remove liquidity, or stake;
    - cancel or reclaim a request already placed (they do that in
-     WingRiders' own app or their wallet, not with this protocol).
+     WingRiders' own app, or another tool that builds the reclaim; a
+     wallet alone cannot, and neither can this protocol).
 3. Name the pool token to the user (Argument preparation) and stop when it
    is not the token they want.
 4. The consumer states which network the deployment is on. Check every
@@ -147,13 +148,25 @@ A hash that is not the user's sends the swapped token elsewhere, or locks
 the request where the user cannot reclaim it. When you cannot decode the
 address reliably, say so and stop; never take a hash the user types instead.
 
+Check the two hashes before preparing, because nothing later does: the
+summary does not show the datum, and the change goes to the `Owner` address
+itself. Encode a base address from them: the header byte for a key payment
+part and a key stake part on the deployment's network, then `owner_pkh`,
+then `owner_stake_key`, in bech32 with the same prefix as the user's
+address. It must equal the user's address character for character. When it
+differs, or you cannot encode it, say so and stop: a wrong stake hash sends
+the swapped token and the deposit to an address the user's wallet does not
+track.
+
 #### Amounts
 
 - `offer_lovelace`: the ADA the user offers, in lovelace, excluding the
   deposit and the agent fee. Ask the user; never pick it. Tell them before
   preparing that the request locks `offer_lovelace` plus `oil` plus
-  `agent_fee`, stating that total in ADA, and that their wallet needs that
-  total plus about 2 ADA for the network fee and the change.
+  `agent_fee`, stating that total in ADA, and that the address they gave
+  needs, on this network, that total plus about 2 ADA for the network fee
+  and the change. The request is paid only from that address, not from the
+  wallet's other addresses.
 - `min_receive`: the least pool token the user accepts, in base units. Get
   the quoted amount for `offer_lovelace` (dependency `swap-quote`), ask the
   user for their slippage tolerance as a percentage, and take the quoted
@@ -172,7 +185,17 @@ address reliably, say so and stop; never take a hash the user types instead.
   Compute it from the current time (dependency `current-time`) just before
   preparing, and repeat it back as a date and time with its time zone. It
   must lie in the future when the request lands. A request still unfilled at
-  its deadline stays locked until the user reclaims it.
+  its deadline stays locked until the user reclaims it in WingRiders' own
+  app.
+
+When preparing reports insufficient funds, the result does not show how much
+the address holds: ask the user how much ADA their wallet can spend. When
+that covers the total plus the 2 ADA margin, with a little to spare for the
+payment's own fee, say: "This request is paid only from the address you gave
+me. Send <total plus margin> ADA, on this network, to that exact address,
+<Owner address>, then ask me to prepare the request again." Otherwise say:
+"Your wallet does not hold enough ADA for this request. The address you gave
+me needs <total plus margin> ADA."
 
 ## External dependencies
 
@@ -211,30 +234,46 @@ Tell the user what the summary shows:
 - `owner_pkh` as the required signer, and the network fee. No script runs in
   this transaction.
 
-When the request output's lovelace differs from the total you told the user,
-the deployment's fee or deposit differs from the values you obtained: tell
-the user the summary's amount is what the request locks, and ask them to
-confirm it before signing. When you read the request validator's address
-from the README or a pasted section, check the request output's address
-against it, and when they differ, tell the user not to sign.
+When you told the user a total and the request output's lovelace differs
+from it, the deployment's fee or deposit differs from the values you
+obtained. Tell the user that the summary's amount is what the request locks.
+The pool token came from the same source as those values, so it may not be
+this deployment's either: tell the user not to sign, obtain the values again
+from the consumer or the README at the tagged link for the deployment the
+consumer names, and prepare again. When they still differ, stop. When you
+could not read the fee or the deposit, the summary's amount is the total:
+ask the user to confirm it before signing. When you read the request
+validator's address from the README or a pasted section, check the request
+output's address against it, and when they differ, tell the user not to
+sign.
 
-Check the change output: when it holds less than about 1 ADA, the network
-rejects the transaction. Tell the user not to sign, and offer to lower
-`offer_lovelace` by a whole ADA and prepare again, with a new quote and
-minimum.
+Check the change output: it must hold at least about 1 ADA when it holds
+only ADA, and more when it also carries tokens; treat less than 2 ADA as
+too little then. Below that the network rejects the transaction, so tell
+the user not to sign, and give the shortfall (the minimum less the change)
+in ADA. Offer to lower `offer_lovelace` by the shortfall rounded up to a
+whole ADA: the UTxOs picked before still cover the lower total and leave
+that much more change. Ask the user to confirm the new amount, get a new
+quote and minimum for it with the same tolerance, repeat them back, and
+prepare again. Other UTxOs may be picked for the lower total, so check the
+change again after every preparation. When the user does not want a lower
+amount, stop.
 
 The request's datum is written from the arguments you passed and from the
 values the deployment supplies. Unless the summary shows it decoded, it
 proves nothing about the datum. List the datum values you passed as your
 arguments, never as proven: the user's payment and stake key hashes as
 beneficiary and owner, a swap from ADA to the pool token of at least
-`min_receive`, and the deadline.
+`min_receive`, and the deadline. Tell the user that the swapped token and
+the deposit go to the address made of those two hashes, which you checked
+against their address before preparing, and that the stake hash in the
+datum is not verified unless their wallet shows the datum.
 
 The summary shows what these bytes would do if signed and submitted now. It
 does not prove that the request will fill: an agent applies it only when the
 pool can pay at least `min_receive` before `deadline_ms`, and the pool price
 can move before then. A request that does not fill stays locked, holding the
-ADA, until the user reclaims it.
+ADA, until the user reclaims it in WingRiders' own app.
 
 Tell the user to check in their wallet, before signing, that it is on the
 deployment's network, that the ADA leaving the wallet is the request total
