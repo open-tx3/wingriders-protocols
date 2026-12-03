@@ -13,7 +13,7 @@ transaction, and reclaim, liquidity and other pools are out of scope.
 Source: [`WingRiders/dex-v2-contracts@280a9e8`](https://github.com/WingRiders/dex-v2-contracts/tree/280a9e895077ab746c2713880efba79038fea50f)
 ([request datum](https://github.com/WingRiders/dex-v2-contracts/blob/280a9e895077ab746c2713880efba79038fea50f/src/DEX/Types/Request.hs),
 [checks the pool applies](https://github.com/WingRiders/dex-v2-contracts/blob/280a9e895077ab746c2713880efba79038fea50f/src/DEX/Pool.hs#L563-L668)).
-Tagged release source: [`v0.1.0`](https://github.com/open-tx3/wingriders-protocols/tree/v0.1.0/wingriders-v2)
+Tagged release source: [`v0.1.1`](https://github.com/open-tx3/wingriders-protocols/tree/v0.1.1/wingriders-v2)
 (the tag is created when the version is published).
 
 ## Operation
@@ -28,6 +28,10 @@ names the owner as both beneficiary (receives the swap result) and owner (only
 key that may reclaim), so a wrong hash would lock the request or send its
 proceeds elsewhere.
 
+`place_swap_request` is the protocol's documented operation:
+[`invoke-args/place_swap_request.json`](invoke-args/place_swap_request.json)
+is the argument shape used on mainnet.
+
 ## Deployment (`mainnet` profile)
 
 | Item | Value |
@@ -37,6 +41,7 @@ proceeds elsewhere.
 | Pool | ADA/SNEK, pool validator `af97793b8702f381976cec83e303e9ce17781458c73c4bb16fe02b83` |
 | `pool_asset_b_policy` | `279c909f348e533da5808898f87f9a14bb2c3dfbbacccd631d927a3f` (SNEK) |
 | `pool_asset_b_name` | `534e454b` (`SNEK`) |
+| Pool token decimals | `0`: SNEK has no decimals, so `min_receive` counts whole SNEK |
 | `agent_fee` | `2000000` lovelace, the pool datum's `agentFeeAda` |
 | `oil` | `2000000` lovelace, the contract minimum `requestOilAda`; refunded with the result |
 
@@ -95,7 +100,7 @@ transaction this interface builds.
 ## Use it
 
 ```bash
-trix use open-tx3/wingriders-v2:0.1.0
+trix use open-tx3/wingriders-v2:0.1.1
 ```
 
 | Language | Package | Generate the client |
@@ -120,8 +125,8 @@ python3 ../scripts/live_args.py --owner addr1q... --offer-lovelace 100000000 \
 trix invoke --profile mainnet --skip-submit --args-json-path invoke-args/place_swap_request.json
 ```
 
-The protocol guide, Fluent tools and Skill for this version are linked here
-when they are published.
+The consumption skill for AI assistants, [`SKILL.md`](SKILL.md), ships in the
+published artifact as its skill layer.
 
 ## Checks
 
