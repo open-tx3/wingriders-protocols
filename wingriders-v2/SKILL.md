@@ -166,7 +166,10 @@ track.
   `agent_fee`, stating that total in ADA, and that the address they gave
   needs, on this network, that total plus about 2 ADA for the network fee
   and the change. The request is paid only from that address, not from the
-  wallet's other addresses.
+  wallet's other addresses. The margin is needed but not always enough on
+  its own: the preparing service pays from the UTxOs at that address whose
+  ADA is closest to the total, and the change gets the rest, with any
+  tokens those UTxOs carry. After preparation checks the change for this.
 - `min_receive`: the least pool token the user accepts, in base units. Get
   the quoted amount for `offer_lovelace` (dependency `swap-quote`), ask the
   user for their slippage tolerance as a percentage, and take the quoted
@@ -189,13 +192,21 @@ track.
   app.
 
 When preparing reports insufficient funds, the result does not show how much
-the address holds: ask the user how much ADA their wallet can spend. When
-that covers the total plus the 2 ADA margin, with a little to spare for the
-payment's own fee, say: "This request is paid only from the address you gave
-me. Send <total plus margin> ADA, on this network, to that exact address,
-<Owner address>, then ask me to prepare the request again." Otherwise say:
-"Your wallet does not hold enough ADA for this request. The address you gave
-me needs <total plus margin> ADA."
+the address holds. When you could not read the fee or the deposit, you
+cannot tell how much ADA the request needs: say so, and stop. Otherwise ask
+the user how much ADA their wallet can spend. When that covers the total
+plus the 2 ADA margin, with a little to spare for the payment's own fee,
+say: "This request is paid only from the address you gave me. Send <total
+plus margin> ADA, on this network, to that exact address, <Owner address>,
+then ask me to prepare the request again." Otherwise say: "Your wallet does
+not hold enough ADA for this request. The address you gave me needs <total
+plus margin> ADA."
+
+When the user says they sent it, ask them to wait until their wallet shows
+the payment confirmed at that address; do not ask them to send it again.
+Then get a new quote and minimum for `offer_lovelace` with the same
+tolerance, repeat them back in both units, and prepare again. When preparing
+still reports insufficient funds after the payment is confirmed, stop.
 
 ## External dependencies
 
@@ -238,26 +249,55 @@ When you told the user a total and the request output's lovelace differs
 from it, the deployment's fee or deposit differs from the values you
 obtained. Tell the user that the summary's amount is what the request locks.
 The pool token came from the same source as those values, so it may not be
-this deployment's either: tell the user not to sign, obtain the values again
-from the consumer or the README at the tagged link for the deployment the
-consumer names, and prepare again. When they still differ, stop. When you
-could not read the fee or the deposit, the summary's amount is the total:
-ask the user to confirm it before signing. When you read the request
+this deployment's either: tell the user not to sign, and obtain the values
+again from the consumer or the README at the tagged link for the deployment
+the consumer names. Before preparing again:
+
+- name the pool token to the user, and stop when it is not the one they
+  want;
+- tell them the new total in ADA;
+- get a new quote and minimum for `offer_lovelace` with the same tolerance,
+  in that token's base units;
+- repeat the token, the total, the quote and the minimum back in both
+  units.
+
+Then prepare again. When the request output and the total you told them
+still differ, stop.
+
+When you could not read the fee or the deposit, the summary's amount is the
+total: ask the user to confirm it before signing. When you read the request
 validator's address from the README or a pasted section, check the request
 output's address against it, and when they differ, tell the user not to
 sign.
 
-Check the change output: it must hold at least about 1 ADA when it holds
-only ADA, and more when it also carries tokens; treat less than 2 ADA as
-too little then. Below that the network rejects the transaction, so tell
-the user not to sign, and give the shortfall (the minimum less the change)
-in ADA. Offer to lower `offer_lovelace` by the shortfall rounded up to a
-whole ADA: the UTxOs picked before still cover the lower total and leave
-that much more change. Ask the user to confirm the new amount, get a new
-quote and minimum for it with the same tolerance, repeat them back, and
-prepare again. Other UTxOs may be picked for the lower total, so check the
-change again after every preparation. When the user does not want a lower
-amount, stop.
+Check the change output against its minimum. Change holding only ADA needs
+about 1 ADA. Change that also carries tokens needs about 1 ADA, plus about
+0.15 ADA for each distinct policy among its tokens, plus, for each asset
+(each policy and asset name), about 0.05 ADA and about 0.0045 ADA per byte
+of its asset name (two hex digits make one byte). For example, change
+carrying three tokens of three policies, each with a 32-byte name, needs
+about 1 + 0.45 + 3 × 0.194 = 2.03 ADA. These figures err high. Below its
+minimum the network rejects the transaction, so tell the user not to sign,
+and give the shortfall (that minimum less the change) in ADA. Then offer
+what helps:
+
+- **Change holding only ADA.** Offer to lower `offer_lovelace` by the
+  shortfall rounded up to a whole ADA.
+- **Change carrying tokens.** Offer both remedies and let the user choose.
+  One is a single payment holding only ADA, of the request total plus the
+  2 ADA margin, on this network, to the exact `Owner` address, after which
+  you prepare again as for insufficient funds (Argument preparation): the
+  preparing service ranks that payment ahead of UTxOs carrying tokens, and
+  it covers the total alone, so its change holds only ADA. The other is to
+  lower `offer_lovelace` by the shortfall rounded up to a whole ADA.
+
+Never offer a lower `offer_lovelace` of zero or less. When lowering would
+bring it there and no other remedy applies, say this address cannot fund
+the request as its UTxOs stand, and stop. When the user lowers the amount,
+ask them to confirm it, get a new quote and minimum for it with the same
+tolerance, repeat them back, and prepare again. Different UTxOs may be
+picked at every preparation, so check the change again after every
+preparation. When the user wants none of the remedies offered, stop.
 
 The request's datum is written from the arguments you passed and from the
 values the deployment supplies. Unless the summary shows it decoded, it
